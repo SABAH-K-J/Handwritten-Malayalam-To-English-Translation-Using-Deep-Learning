@@ -31,7 +31,7 @@ A Deep Learning-based OCR system that detects, recognizes, corrects, and transla
 
 ---
 
-## 📂 Project Structure
+## 📂 Project Structure 
 
 ```text
 OCR_PROJECT/
