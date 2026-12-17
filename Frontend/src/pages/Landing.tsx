@@ -1,167 +1,255 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Scan, Languages, Sparkles, Zap, Shield, FileText, Github, Brain, Lightbulb, Cpu } from "lucide-react";
+import {
+  ArrowRight,
+  Camera,
+  Languages,
+  FileText,
+  Volume2,
+  Download,
+  Crop,
+  CheckCircle2,
+  Keyboard,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import FeatureCard, { Feature } from "@/components/FeatureCard";
 
-// Feature Card Component is now imported from separate file for better modularity
+const SPECIMENS = [
+  {
+    id: "notes",
+    label: "Class Notes",
+    context: "Handwritten notebook page",
+    malayalam: "കേരളത്തിലെ നദികളും കായലുകളും കൃഷിക്കും ഗതാഗതത്തിനും പ്രധാന പങ്കുവഹിക്കുന്നു.",
+    english:
+      "The rivers and backwaters of Kerala play a vital role in agriculture and transportation.",
+  },
+  {
+    id: "letter",
+    label: "Personal Letter",
+    context: "Cursive correspondence",
+    malayalam: "എല്ലാവർക്കും സുഖമാണെന്ന് കരുതുന്നു. അടുത്ത ആഴ്ച വീട്ടിൽ വരാം.",
+    english:
+      "I hope everyone is doing well. I will come home next week.",
+  },
+  {
+    id: "poetry",
+    label: "Literature",
+    context: "Handwritten verse",
+    malayalam: "സ്വാതന്ത്ര്യം തന്നെ അമൃതം\nസ്വാതന്ത്ര്യം തന്നെ ജീവനം",
+    english: "Freedom itself is nectar;\nFreedom itself is life.",
+  },
+];
+
+const CAPABILITIES = [
+  {
+    icon: Crop,
+    title: "Perspective Auto-Crop",
+    description:
+      "Automatically detects page boundaries from tilted phone photos, with four-corner manual adjustment.",
+  },
+  {
+    icon: FileText,
+    title: "Handwriting Recognition",
+    description:
+      "Reads cursive and block Malayalam handwriting, including conjuncts, chillu letters, and vowel signs.",
+  },
+  {
+    icon: CheckCircle2,
+    title: "Contextual Spell Correction",
+    description:
+      "Refines raw character recognition using Malayalam vocabulary and context before you edit or translate.",
+  },
+  {
+    icon: Languages,
+    title: "Natural English Translation",
+    description:
+      "Converts digitized Malayalam paragraphs into clear, readable English while preserving line structure.",
+  },
+  {
+    icon: Volume2,
+    title: "Bilingual Read-Aloud",
+    description:
+      "Listen to natural pronunciation in both Malayalam and English directly inside the document workbench.",
+  },
+  {
+    icon: Download,
+    title: "One-Click PDF Export",
+    description:
+      "Download a clean, formatted bilingual PDF containing both the Malayalam script and English translation.",
+  },
+];
+
+const WORKFLOW = [
+  {
+    step: "1",
+    title: "Capture or upload a page",
+    description:
+      "Take a photo with your camera or drop an image file. Adjust the four corner handles to isolate the text area.",
+  },
+  {
+    step: "2",
+    title: "Review and refine Malayalam",
+    description:
+      "Inspect the spell-corrected Malayalam output alongside the original page, and make quick edits with the built-in Malayalam keyboard.",
+  },
+  {
+    step: "3",
+    title: "Translate, listen, and export",
+    description:
+      "Read the English translation, play back audio in either language, copy to clipboard, or export a bilingual PDF.",
+  },
+];
+
+const USE_CASES = [
+  {
+    audience: "Students & Researchers",
+    detail:
+      "Digitize handwritten Malayalam lecture notes, field interviews, and study summaries into searchable text and English notes.",
+  },
+  {
+    audience: "Families & Personal Archives",
+    detail:
+      "Preserve old handwritten letters, diaries, and recipes in digital Unicode Malayalam and share English translations with relatives.",
+  },
+  {
+    audience: "Offices & Record Keeping",
+    detail:
+      "Convert handwritten Malayalam applications, registers, and forms into clean digital records and printable bilingual PDFs.",
+  },
+];
 
 export default function Landing() {
-  const features: Feature[] = [
-    {
-      icon: Scan,
-      title: "Intelligent Text Detection",
-      description: "YOLOv2 neural network precisely locates handwritten text regions in images, achieving high accuracy even with complex layouts and multiple text blocks.",
-      techStack: ["YOLOv2", "OpenCV", "PyTorch"],
-      category: "detection",
-    },
-    {
-      icon: Brain,
-      title: "Character Recognition Engine",
-      description: "CustomCRNN architecture with ResNet backbone recognizes individual Malayalam characters with frame-level accuracy, processing high-resolution character sequences.",
-      techStack: ["CRNN", "ResNet", "LSTM"],
-      category: "recognition",
-    },
-    {
-      icon: Lightbulb,
-      title: "Smart Spell Correction",
-      description: "SymSpell algorithm with context-aware Malayalam dictionary corrects OCR errors and suggests contextually accurate alternative words using KenLM language model.",
-      techStack: ["SymSpell", "KenLM", "Dictionary"],
-      category: "processing",
-    },
-    {
-      icon: Languages,
-      title: "Advanced Translation",
-      description: "NLLB (No Language Left Behind) transformer model delivers accurate Malayalam to English translation, understanding context and maintaining meaning through deep semantic understanding.",
-      techStack: ["NLLB", "Transformers", "Hugging Face"],
-      category: "translation",
-    },
-    {
-      icon: Cpu,
-      title: "GPU-Accelerated Processing",
-      description: "FastAPI backend with PyTorch GPU inference achieves real-time processing speeds, supporting CUDA for NVIDIA GPUs and optimized CPU fallback for compatibility.",
-      techStack: ["FastAPI", "CUDA", "PyTorch"],
-      category: "infrastructure",
-    },
-    {
-      icon: Shield,
-      title: "Privacy-First Architecture",
-      description: "All processing happens locally on your device or private server. No images are stored on external servers, ensuring complete data privacy and security compliance.",
-      techStack: ["Local Processing", "No Cloud", "Secure"],
-      category: "privacy",
-    },
-  ];
+  const [selectedSpecimen, setSelectedSpecimen] = useState(0);
+  const [specimenView, setSpecimenView] = useState<"split" | "malayalam" | "english">("split");
 
-  // Reusable button component with micro-interactions
-  const InteractiveButton = ({ 
-    variant = "primary", 
-    children, 
-    to, 
-    className = "",
-    size = "lg",
-  }: {
-    variant?: "outline" | "default" | "destructive" | "secondary" | "ghost" | "link" | "primary";
-    children: React.ReactNode;
-    to: string;
-    className?: string;
-    size?: "lg" | "default" | "sm" | "icon";
-  }) => {
-    const baseClasses = "relative overflow-hidden group transition-all duration-300 ease-out glass-button liquid-glow elevation-lift";
-    const buttonVariant = variant === "primary" ? "default" : (variant || "default");
-    const variantClasses = variant === "outline" 
-      ? `${className} gap-2 text-lg px-8 py-6 rounded-xl glass-shimmer`
-      : `${className} gap-2 text-lg px-8 py-6 rounded-xl shadow-glow glass-shimmer`;
-
-    return (
-      <Link to={to}>
-        <Button 
-          variant={buttonVariant as "default" | "destructive" | "outline" | "secondary" | "ghost" | "link"}
-          size={size}
-          className={`${baseClasses} ${variantClasses} hover:scale-105 active:scale-95`}
-        >
-          {/* Animated background gradient for primary buttons */}
-          {variant === "primary" && (
-            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white to-transparent opacity-0 group-hover:opacity-20 group-hover:animate-shimmer" />
-          )}
-          
-          {/* Ripple effect overlay */}
-          <div className="absolute inset-0 opacity-0 group-hover:opacity-0 group-active:opacity-100 group-active:animate-ping pointer-events-none" />
-          
-          <span className="relative flex items-center gap-2">
-            {children}
-          </span>
-        </Button>
-      </Link>
-    );
-  };
+  const active = SPECIMENS[selectedSpecimen];
 
   return (
-    <div className="min-h-screen pt-16">
-      {/* Hero Section */}
-      <section className="relative overflow-hidden">
-        {/* Background Glow */}
-        <div className="hero-glow -top-40 -right-40 animate-glow-pulse" />
-        <div className="hero-glow -bottom-40 -left-40 animate-glow-pulse" style={{animationDelay: "1s"}} />
-
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-20 md:py-32 relative">
-          <div className="text-center max-w-4xl mx-auto">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-accent text-accent-foreground text-sm font-medium mb-6 animate-fade-in">
-              <Sparkles className="w-4 h-4" />
-              AI-Powered Malayalam OCR
-            </div>
-
-            <h1 className="font-display text-4xl sm:text-5xl md:text-7xl font-bold tracking-tight mb-6 animate-slide-up">
-              Digitize Malayalam
-              <br />
-              <span className="gradient-text">Handwriting Instantly</span>
+    <div className="min-h-screen pt-14 bg-background text-foreground">
+      {/* Hero */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 md:py-24">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          {/* Copy & Actions */}
+          <div className="lg:col-span-6 space-y-6">
+            <h1 className="text-4xl sm:text-5xl font-bold tracking-[-0.03em] leading-[1.08] text-foreground">
+              Turn handwritten Malayalam into editable, translated text.
             </h1>
 
-            <p className="text-lg sm:text-xl text-muted-foreground max-w-2xl mx-auto mb-10 animate-slide-up" style={{ animationDelay: "100ms" }}>
-              Transform handwritten Malayalam documents into editable digital text with our advanced OCR technology. Spell check and translate to English in one click.
+            <p className="text-base sm:text-lg text-muted-foreground max-w-xl leading-relaxed">
+              Upload a photo of handwritten notes, letters, or forms. Automatically crop
+              the page, digitize Malayalam script with spell correction, and translate
+              into natural English in seconds.
             </p>
 
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 animate-slide-up" style={{ animationDelay: "200ms" }}>
-              <InteractiveButton to="/scanner">
-                Start Scanning
-                <ArrowRight className="w-5 h-5" />
-              </InteractiveButton>
-              <InteractiveButton variant="outline" to="/translation">
-                <Languages className="w-5 h-5" />
-                Translation
-              </InteractiveButton>
-              <InteractiveButton variant="outline" to="/learn-more">
-                Learn More
-              </InteractiveButton>
+            <div className="flex flex-wrap items-center gap-3 pt-1">
+              <Button asChild size="lg" className="h-11 px-5 text-sm font-medium gap-2">
+                <Link to="/scanner">
+                  <Camera className="w-4 h-4" />
+                  Scan a Document
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </Button>
+              <Button
+                asChild
+                variant="outline"
+                size="lg"
+                className="h-11 px-5 text-sm font-medium gap-2 bg-card"
+              >
+                <Link to="/translation">
+                  <Languages className="w-4 h-4" />
+                  Open Text Translator
+                </Link>
+              </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-2 pt-2 text-xs text-muted-foreground">
+              <span className="inline-flex items-center gap-1.5">
+                <Keyboard className="w-3.5 h-3.5 text-primary" />
+                Built-in Malayalam Keyboard
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Volume2 className="w-3.5 h-3.5 text-primary" />
+                Voice Read-Aloud
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <Download className="w-3.5 h-3.5 text-primary" />
+                Bilingual PDF Export
+              </span>
             </div>
           </div>
 
-          {/* Demo Preview */}
-          <div className="mt-20 relative animate-scale-in group depth-shift" style={{ animationDelay: "300ms" }}>
-            <div className="absolute inset-0 bg-gradient-to-t from-background via-transparent to-transparent z-10 pointer-events-none" />
-            <div className="glass-panel rounded-3xl p-4 sm:p-8 shadow-lg max-w-5xl mx-auto transition-all duration-300 group-hover:shadow-xl liquid-light">
-              <div className="grid md:grid-cols-2 gap-6">
-                {/* Input Preview */}
-                <div className="bg-muted/50 backdrop-blur-sm rounded-2xl p-6 flex items-center justify-center min-h-[200px] transition-all duration-300 group-hover:bg-muted/70 glass-reflection">
-                  <div className="text-center">
-                    <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mx-auto mb-4 group-hover:bg-primary/20 group-hover:scale-110 transition-all duration-300 liquid-glow soft-scale">
-                      <FileText className="w-8 h-8 text-primary" />
-                    </div>
-                    <p className="text-muted-foreground">Upload your document</p>
-                  </div>
+          {/* Interactive Product Preview */}
+          <div className="lg:col-span-6">
+            <div className="bg-card border border-border rounded-xl overflow-hidden shadow-sm">
+              {/* Preview Toolbar */}
+              <div className="px-4 py-3 border-b border-border bg-secondary/40 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-1">
+                  {SPECIMENS.map((item, idx) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSelectedSpecimen(idx)}
+                      className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
+                        selectedSpecimen === idx
+                          ? "bg-card text-foreground border border-border"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
                 </div>
 
-                {/* Output Preview */}
-                <div className="bg-card/80 backdrop-blur-md rounded-2xl p-6 border border-border/50 transition-all duration-300 glass-card glass-reflection">
-                  <div className="flex items-center gap-2 mb-4">
-                    <div className="w-3 h-3 rounded-full bg-red-500" />
-                    <div className="w-3 h-3 rounded-full bg-yellow-500" />
-                    <div className="w-3 h-3 rounded-full bg-green-500" />
-                  </div>
-                  <div className="space-y-3">
-                    <div className="h-4 bg-muted rounded-full w-3/4 group-hover:bg-muted/80 transition-colors duration-300" />
-                    <div className="h-4 bg-muted rounded-full w-full group-hover:bg-muted/80 transition-colors duration-300" />
-                    <div className="h-4 bg-muted rounded-full w-5/6 group-hover:bg-muted/80 transition-colors duration-300" />
-                    <div className="h-4 bg-primary/20 rounded-full w-2/3 group-hover:bg-primary/30 transition-colors duration-300" />
-                  </div>
+                <div className="inline-flex rounded-md border border-border bg-background p-0.5">
+                  {(["split", "malayalam", "english"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setSpecimenView(mode)}
+                      className={`px-2 py-0.5 rounded text-[11px] font-medium capitalize transition-colors ${
+                        specimenView === mode
+                          ? "bg-secondary text-foreground"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Preview Body */}
+              <div className="p-5 space-y-4">
+                <div className="text-xs text-muted-foreground flex items-center justify-between">
+                  <span>Sample: {active.context}</span>
+                  <span className="text-primary font-medium">Digitized &amp; Translated</span>
+                </div>
+
+                <div
+                  className={`grid gap-3 ${
+                    specimenView === "split" ? "grid-cols-1 sm:grid-cols-2" : "grid-cols-1"
+                  }`}
+                >
+                  {specimenView !== "english" && (
+                    <div className="rounded-lg border border-border bg-background p-4 space-y-1.5 min-h-[130px]">
+                      <div className="text-[11px] font-medium text-muted-foreground">
+                        Malayalam Text
+                      </div>
+                      <p className="font-malayalam text-base sm:text-lg text-foreground whitespace-pre-line">
+                        {active.malayalam}
+                      </p>
+                    </div>
+                  )}
+
+                  {specimenView !== "malayalam" && (
+                    <div className="rounded-lg border border-border bg-background p-4 space-y-1.5 min-h-[130px]">
+                      <div className="text-[11px] font-medium text-muted-foreground">
+                        English Translation
+                      </div>
+                      <p className="text-sm sm:text-base text-foreground leading-relaxed whitespace-pre-line">
+                        {active.english}
+                      </p>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -169,110 +257,149 @@ export default function Landing() {
         </div>
       </section>
 
-      {/* Features Section */}
-      <section className="py-20 md:py-32 bg-muted/30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-16">
-            <h2 className="font-display text-3xl sm:text-4xl font-bold mb-4">
-              Powerful Features
+      {/* Capabilities Matrix */}
+      <section className="border-t border-border bg-card">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 md:py-20">
+          <div className="max-w-2xl mb-10">
+            <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
+              Everything needed to digitize handwritten pages
             </h2>
-            <p className="text-muted-foreground text-lg max-w-2xl mx-auto">
-              Everything you need to digitize and translate Malayalam documents efficiently.
+            <p className="text-sm sm:text-base text-muted-foreground mt-2">
+              Designed for messy real-world photos, tilted pages, and everyday Malayalam handwriting.
             </p>
           </div>
 
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {features.map((feature, index) => (
-              <FeatureCard key={feature.title} feature={feature} index={index} />
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 border-t border-l border-border rounded-xl overflow-hidden">
+            {CAPABILITIES.map((item) => {
+              const Icon = item.icon;
+              return (
+                <div
+                  key={item.title}
+                  className="p-6 border-r border-b border-border bg-background/60 space-y-2.5"
+                >
+                  <div className="w-8 h-8 rounded-md bg-accent flex items-center justify-center">
+                    <Icon className="w-4 h-4 text-primary" />
+                  </div>
+                  <h3 className="text-sm font-semibold text-foreground">
+                    {item.title}
+                  </h3>
+                  <p className="text-sm text-muted-foreground leading-relaxed">
+                    {item.description}
+                  </p>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* Three-Step Workflow */}
+      <section className="border-t border-border bg-background">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 md:py-20">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+            <div>
+              <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
+                From paper to English in three steps
+              </h2>
+              <p className="text-sm sm:text-base text-muted-foreground mt-1.5">
+                No formatting setup required—upload a page and review the results side by side.
+              </p>
+            </div>
+            <Link
+              to="/learn-more"
+              className="text-sm font-medium text-primary hover:underline inline-flex items-center gap-1"
+            >
+              Learn how it works
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {WORKFLOW.map((item) => (
+              <div
+                key={item.step}
+                className="rounded-xl border border-border bg-card p-6 space-y-3"
+              >
+                <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary text-primary-foreground text-xs font-semibold">
+                  {item.step}
+                </span>
+                <h3 className="text-base font-semibold text-foreground">
+                  {item.title}
+                </h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  {item.description}
+                </p>
+              </div>
             ))}
           </div>
         </div>
       </section>
 
-      {/* CTA Section */}
-      <section className="py-20 md:py-32 relative overflow-hidden">
-        <div className="hero-glow top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 animate-glow-pulse" />
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center relative">
-          <h2 className="font-display text-3xl sm:text-4xl font-bold mb-6">
-            Ready to Get Started?
-          </h2>
-          <p className="text-muted-foreground text-lg mb-10 max-w-xl mx-auto">
-            Upload your first document and experience the power of AI-driven Malayalam OCR.
-          </p>
-          <Link to="/scanner">
-            <Button size="lg" className="relative overflow-hidden group gap-2 text-lg px-10 py-6 rounded-xl shadow-glow hover:scale-105 active:scale-95 transition-all duration-300 ease-out glass-button liquid-glow elevation-lift glass-shimmer">
-              {/* Shimmer effect */}
-              <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white to-transparent opacity-0 group-hover:opacity-20 group-hover:animate-shimmer" />
-              
-              {/* Ripple effect */}
-              <div className="absolute inset-0 opacity-0 group-active:opacity-100 group-active:animate-ping pointer-events-none" />
-              
-              <span className="relative flex items-center gap-2">
-                Try Scanner Now
-                <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform duration-300" />
-              </span>
-            </Button>
-          </Link>
+      {/* Use Cases */}
+      <section className="border-t border-border bg-card">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 md:py-20">
+          <div className="mb-10">
+            <h2 className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground">
+              Built for everyday documents
+            </h2>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {USE_CASES.map((useCase) => (
+              <div key={useCase.audience} className="space-y-2 border-l-2 border-primary/40 pl-4">
+                <h3 className="text-sm font-semibold text-foreground">
+                  {useCase.audience}
+                </h3>
+                <p className="text-sm text-muted-foreground leading-relaxed">
+                  {useCase.detail}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Final CTA */}
+      <section className="border-t border-border bg-background">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
+          <div className="rounded-xl border border-border bg-card p-8 sm:p-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
+            <div className="space-y-1.5 max-w-xl">
+              <h2 className="text-xl sm:text-2xl font-semibold tracking-tight text-foreground">
+                Ready to digitize your first page?
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Start with a handwritten photo in the Scanner or type Malayalam directly in the Translator.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 shrink-0">
+              <Button asChild variant="outline" size="default">
+                <Link to="/translation">Open Translator</Link>
+              </Button>
+              <Button asChild size="default" className="gap-1.5">
+                <Link to="/scanner">
+                  Scan Document
+                  <ArrowRight className="w-4 h-4" />
+                </Link>
+              </Button>
+            </div>
+          </div>
         </div>
       </section>
 
       {/* Footer */}
-      <footer className="py-12 border-t border-border/30 bg-muted/20 backdrop-blur-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid md:grid-cols-2 gap-8 mb-8">
-            <div className="space-y-4">
-              <div className="flex items-center gap-3">
-                <img 
-                  src="/1000161394.png" 
-                  alt="Malayalam OCR Logo" 
-                  className="w-8 h-8 rounded-lg object-contain"
-                />
-                <span className="font-display font-bold text-lg text-foreground">
-                  മലയാളം<span className="text-primary">OCR</span>
-                </span>
-              </div>
-              <p className="text-sm text-muted-foreground max-w-xs">
-                An open-source project for converting handwritten Malayalam to English text using Deep Learning.
-              </p>
-              <a 
-                href="https://github.com/SABAH-K-J/Handwritten-Malayalam-To-English-Translation-Using-Deep-Learning" 
-                target="_blank" 
-                rel="noopener noreferrer" 
-                className="inline-flex items-center gap-2 text-sm text-primary hover:text-primary/80 hover:underline transition-all duration-300 hover:translate-x-0.5"
-              >
-                <Github className="w-4 h-4 transition-transform duration-300 group-hover:rotate-12" /> View Project on GitHub
-              </a>
-            </div>
-
-            <div>
-              <h4 className="font-semibold mb-4">Developed By</h4>
-              <ul className="grid sm:grid-cols-2 gap-3 text-sm">
-                <li>
-                  <a href="https://github.com/SABAH-K-J" className="flex items-center gap-2 hover:text-primary transition-all duration-300 text-muted-foreground hover:translate-x-1 group">
-                    <Github className="w-3 h-3 group-hover:rotate-12 transition-transform duration-300" /> Sabah K J
-                  </a>
-                </li>
-                <li>
-                  <a href="https://github.com/farhan2977" className="flex items-center gap-2 hover:text-primary transition-all duration-300 text-muted-foreground hover:translate-x-1 group">
-                    <Github className="w-3 h-3 group-hover:rotate-12 transition-transform duration-300" /> Mohammed Farhan
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="flex items-center gap-2 hover:text-primary transition-all duration-300 text-muted-foreground hover:translate-x-1 group">
-                    <Github className="w-3 h-3 group-hover:rotate-12 transition-transform duration-300" /> Radhsyam Raghav K R
-                  </a>
-                </li>
-                <li>
-                  <a href="#" className="flex items-center gap-2 hover:text-primary transition-all duration-300 text-muted-foreground hover:translate-x-1 group">
-                    <Github className="w-3 h-3 group-hover:rotate-12 transition-transform duration-300" /> Mohammed Nowfal K A
-                  </a>
-                </li>
-              </ul>
-            </div>
-          </div>
-          
-          <div className="text-center pt-8 border-t border-border/50 text-xs text-muted-foreground">
-            &copy; {new Date().getFullYear()} Malayalam OCR. All rights reserved.
+      <footer className="border-t border-border bg-card">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-muted-foreground">
+          <span>മലയാളം OCR — Handwritten Malayalam Digitization &amp; Translation</span>
+          <div className="flex items-center gap-6">
+            <Link to="/scanner" className="hover:text-foreground transition-colors">
+              Scanner
+            </Link>
+            <Link to="/translation" className="hover:text-foreground transition-colors">
+              Translator
+            </Link>
+            <Link to="/learn-more" className="hover:text-foreground transition-colors">
+              How it Works
+            </Link>
           </div>
         </div>
       </footer>

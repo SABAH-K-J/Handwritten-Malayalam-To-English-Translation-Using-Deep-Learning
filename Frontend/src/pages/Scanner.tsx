@@ -1,70 +1,110 @@
-import { useState } from "react";
-import { CameraCapture } from "@/components/CameraCapture"; 
+import { useState, useRef } from "react";
+import { CameraCapture } from "@/components/CameraCapture";
 import { MalayalamKeyboard } from "@/components/MalayalamKeyboard";
 import { CropEditor } from "@/components/CropEditor";
-import { Loader } from "@/components/Loader"; 
+import { Loader } from "@/components/Loader";
 import { Button } from "@/components/ui/button";
-import { 
-  Camera, ArrowLeft, Sparkles, FileText, Languages, 
-  ScanText, Copy, Check, Upload, Zap, AlertCircle, 
-  Download, RefreshCw, Volume2, Loader2, Shield
+import {
+  Camera,
+  ArrowLeft,
+  FileText,
+  Languages,
+  ScanText,
+  Copy,
+  Check,
+  Upload,
+  AlertCircle,
+  Download,
+  RefreshCw,
+  Volume2,
+  Loader2,
+  Sun,
+  Maximize2,
+  CheckCircle2,
 } from "lucide-react";
 import jsPDF from "jspdf";
 import html2canvas from "html2canvas";
+import { toast } from "sonner";
+import {
+  detectCorners,
+  predictOCR,
+  synthesizeSpeech,
+  translateText,
+} from "@/lib/api";
 
 type TabType = "corrected" | "translation" | "raw";
 
-const rawApiUrl = import.meta.env.VITE_API_URL || "";
-const BASE_URL = rawApiUrl.replace(/\/+$/, ""); // Ensure no double slashes
+function escapeHtml(text: string): string {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#039;");
+}
+
+function countWords(text: string): number {
+  const trimmed = text.trim();
+  return trimmed ? trimmed.split(/\s+/).length : 0;
+}
 
 export default function Scanner() {
   const [uploadedImage, setUploadedImage] = useState<string | null>(null);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
-  const [tempFile, setTempFile] = useState<File | null>(null);
-  
+
   const [isLoading, setIsLoading] = useState(false);
-  const [showCropper, setShowCropper] = useState(false); 
+  const [showCropper, setShowCropper] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
-  
-  const [isDownloading, setIsDownloading] = useState(false); 
-  const [isRetranslating, setIsRetranslating] = useState(false); 
+  const [isDragging, setIsDragging] = useState(false);
+
+  const [isDownloading, setIsDownloading] = useState(false);
+  const [isRetranslating, setIsRetranslating] = useState(false);
   const [isPlayingAudio, setIsPlayingAudio] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const [rawText, setRawText] = useState("");
   const [correctedText, setCorrectedText] = useState("");
   const [translation, setTranslation] = useState("");
+
   const [initialCropPoints, setInitialCropPoints] = useState<number[][] | undefined>(undefined);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
   const [activeTab, setActiveTab] = useState<TabType>("corrected");
 
-  // --- 1. START CROP FLOW ---
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
   const startCropFlow = async (file: File) => {
-    setTempFile(file);
     setInitialCropPoints(undefined);
-    setPreviewImage(null); 
-    
+    setPreviewImage(null);
+    setErrorMsg(null);
+
     const reader = new FileReader();
     reader.onload = (e) => {
-        setUploadedImage(e.target?.result as string);
-        setShowCropper(true);
+      setUploadedImage(e.target?.result as string);
+      setShowCropper(true);
     };
     reader.readAsDataURL(file);
 
-    try {
-        const formData = new FormData();
-        formData.append("file", file);
-        fetch(`${BASE_URL}/detect-corners`, { method: "POST", body: formData })
-          .then(res => res.json())
-          .then(data => { if(data.points) setInitialCropPoints(data.points); })
-          .catch(e => console.warn("Auto-detect failed", e));
-    } catch (e) {}
+    const points = await detectCorners(file);
+    if (points) {
+      setInitialCropPoints(points);
+    }
   };
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) startCropFlow(file);
+    e.target.value = "";
+  };
+
+  const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file && file.type.startsWith("image/")) {
+      startCropFlow(file);
+    } else if (file) {
+      toast.error("Please drop an image file (JPEG, PNG, WebP, or BMP).");
+    }
   };
 
   const handleCameraCapture = (file: File) => {
@@ -72,7 +112,6 @@ export default function Scanner() {
     startCropFlow(file);
   };
 
-  // --- 2. MAIN PROCESS ---
   const processImage = async (fileBlob: Blob, previewUrl: string, points?: number[][]) => {
     setShowCropper(false);
     setPreviewImage(previewUrl);
@@ -82,28 +121,24 @@ export default function Scanner() {
     setCorrectedText("");
     setTranslation("");
 
-    const formData = new FormData();
-    formData.append("file", fileBlob, "original_image.jpg"); 
-    if (points) formData.append("crop_points", JSON.stringify(points));
-
     try {
-      const response = await fetch(`${BASE_URL}/predict`, { method: "POST", body: formData });
-      const data = await response.json();
+      const result = await predictOCR(fileBlob, points);
+      setRawText(result.original_text);
+      setCorrectedText(result.corrected_text);
+      setTranslation(result.translated_text);
 
-      if (!response.ok) throw new Error(data.error || `Server Error: ${response.status}`);
-
-      setRawText(data.original_text || "No text found.");
-      setCorrectedText(data.corrected_text || "");
-      setTranslation(data.translated_text || "");
-      
-      if (data.processed_image) {
-         setPreviewImage(`data:image/jpeg;base64,${data.processed_image}`);
+      if (result.processed_image) {
+        setPreviewImage(`data:image/jpeg;base64,${result.processed_image}`);
       }
       setActiveTab("corrected");
-    } catch (error: any) {
+    } catch (error: unknown) {
       console.error("OCR Failed:", error);
-      setErrorMsg(error.message || "Failed to connect to backend.");
-      setCorrectedText("Could not process document.");
+      const message =
+        error instanceof Error
+          ? error.message
+          : "Unable to process this document. Please try again.";
+      setErrorMsg(message);
+      setCorrectedText("");
     } finally {
       setIsLoading(false);
     }
@@ -113,87 +148,77 @@ export default function Scanner() {
     if (!correctedText.trim()) return;
     setIsRetranslating(true);
     try {
-      const response = await fetch(`${BASE_URL}/translate`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: correctedText }), 
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error("Translation Failed");
-      setTranslation(data.translation);
-      setActiveTab("translation"); 
-    } catch (error) { alert("Failed to update translation."); } 
-    finally { setIsRetranslating(false); }
+      const result = await translateText(correctedText);
+      setTranslation(result.translation);
+      setActiveTab("translation");
+      toast.success("Translation updated.");
+    } catch (err: unknown) {
+      toast.error(
+        err instanceof Error ? err.message : "Unable to update translation right now."
+      );
+    } finally {
+      setIsRetranslating(false);
+    }
   };
 
   const handleDownloadPDF = async () => {
     if (!correctedText.trim() || !translation.trim()) return;
     setIsDownloading(true);
-    
+
     try {
-      // Create a temporary container for rendering
       const tempContainer = document.createElement("div");
       tempContainer.style.position = "fixed";
       tempContainer.style.left = "-9999px";
       tempContainer.style.top = "-9999px";
       tempContainer.style.width = "800px";
-      tempContainer.style.backgroundColor = "white";
-      tempContainer.style.padding = "40px";
-      tempContainer.style.fontFamily = "system-ui, -apple-system, sans-serif";
-      tempContainer.style.lineHeight = "1.6";
-      
-      // Create content
+      tempContainer.style.backgroundColor = "#ffffff";
+      tempContainer.style.padding = "48px";
+      tempContainer.style.fontFamily = "'Plus Jakarta Sans', system-ui, sans-serif";
+      tempContainer.style.lineHeight = "1.65";
+
       tempContainer.innerHTML = `
-        <div style="margin-bottom: 30px;">
-          <h1 style="color: #2196F3; font-size: 24px; margin-bottom: 20px; text-align: center;">Scanned Document Translation</h1>
-          
-          <div style="margin-bottom: 25px;">
-            <h2 style="font-size: 14px; font-weight: bold; margin-bottom: 10px; color: #333;">Malayalam (OCR):</h2>
-            <p style="font-size: 14px; color: #333; white-space: pre-wrap; word-break: break-word; font-family: 'Noto Sans Malayalam', system-ui;">${correctedText}</p>
+        <div>
+          <h1 style="color: #0F5C4D; font-size: 22px; font-weight: 700; margin-bottom: 24px; border-bottom: 1px solid #E0E0DA; padding-bottom: 12px;">
+            Scanned Document Translation
+          </h1>
+          <div style="margin-bottom: 24px;">
+            <h2 style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; margin-bottom: 8px; color: #5C6460;">
+              Malayalam Text
+            </h2>
+            <p style="font-size: 15px; color: #171C19; white-space: pre-wrap; word-break: break-word; font-family: 'Noto Sans Malayalam', system-ui; line-height: 1.8;">${escapeHtml(correctedText)}</p>
           </div>
-          
-          <hr style="border: none; border-top: 2px solid #ddd; margin: 25px 0;">
-          
-          <div style="margin-bottom: 25px;">
-            <h2 style="font-size: 14px; font-weight: bold; margin-bottom: 10px; color: #333;">English Translation:</h2>
-            <p style="font-size: 14px; color: #333; white-space: pre-wrap; word-break: break-word;">${translation}</p>
+          <hr style="border: none; border-top: 1px solid #E0E0DA; margin: 24px 0;">
+          <div style="margin-bottom: 24px;">
+            <h2 style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; font-weight: 600; margin-bottom: 8px; color: #5C6460;">
+              English Translation
+            </h2>
+            <p style="font-size: 15px; color: #171C19; white-space: pre-wrap; word-break: break-word;">${escapeHtml(translation)}</p>
           </div>
-          
-          <p style="font-size: 12px; color: #999; margin-top: 30px;">Generated on: ${new Date().toLocaleString()}</p>
+          <p style="font-size: 11px; color: #7A827E; margin-top: 32px;">
+            Generated on ${escapeHtml(new Date().toLocaleString())}
+          </p>
         </div>
       `;
-      
+
       document.body.appendChild(tempContainer);
-      
-      // Capture the container as an image
       const canvas = await html2canvas(tempContainer, {
         scale: 2,
         useCORS: true,
         logging: false,
         backgroundColor: "#ffffff",
       });
-      
-      // Remove temporary container
       document.body.removeChild(tempContainer);
-      
-      // Create PDF and add the image
-      const pdf = new jsPDF({
-        orientation: "portrait",
-        unit: "mm",
-        format: "a4",
-      });
-      
+
+      const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
       const pdfWidth = pdf.internal.pageSize.getWidth();
       const pdfHeight = pdf.internal.pageSize.getHeight();
-      const imgWidth = pdfWidth - 20; // 10mm margin on each side
+      const imgWidth = pdfWidth - 20;
       const imgHeight = (canvas.height * imgWidth) / canvas.width;
-      
       const imgData = canvas.toDataURL("image/png");
-      let yPosition = 10;
-      
-      // Add image to PDF (handle pagination if needed)
+
       if (imgHeight > pdfHeight - 20) {
-        // Multi-page: split image
         let heightLeft = imgHeight;
+        let yPosition = 10;
         while (heightLeft > 0) {
           pdf.addImage(imgData, "PNG", 10, yPosition, imgWidth, imgHeight);
           heightLeft -= pdfHeight - 20;
@@ -203,16 +228,16 @@ export default function Scanner() {
           }
         }
       } else {
-        pdf.addImage(imgData, "PNG", 10, yPosition, imgWidth, imgHeight);
+        pdf.addImage(imgData, "PNG", 10, 10, imgWidth, imgHeight);
       }
-      
+
       pdf.save("scanned_translation.pdf");
-    } catch (error) { 
+      toast.success("PDF exported.");
+    } catch (error) {
       console.error("PDF generation error:", error);
-      alert("Failed to generate PDF."); 
-    } 
-    finally { 
-      setIsDownloading(false); 
+      toast.error("Failed to generate PDF.");
+    } finally {
+      setIsDownloading(false);
     }
   };
 
@@ -220,252 +245,451 @@ export default function Scanner() {
     const textToRead = activeTab === "translation" ? translation : correctedText;
     const langCode = activeTab === "translation" ? "en" : "ml";
     if (!textToRead?.trim()) return;
+
     setIsPlayingAudio(true);
     try {
-      const response = await fetch(`${BASE_URL}/tts`, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: textToRead, lang: langCode }),
-      });
-      if (!response.ok) throw new Error("Audio generation failed");
-      const blob = await response.blob();
+      const blob = await synthesizeSpeech(textToRead, langCode);
       const audioUrl = URL.createObjectURL(blob);
       const audio = new Audio(audioUrl);
-      audio.onended = () => setIsPlayingAudio(false);
-      audio.play();
-    } catch (error) { alert("Failed to play audio."); setIsPlayingAudio(false); }
+      audio.onended = () => {
+        setIsPlayingAudio(false);
+        URL.revokeObjectURL(audioUrl);
+      };
+      audio.onerror = () => {
+        setIsPlayingAudio(false);
+        URL.revokeObjectURL(audioUrl);
+      };
+      await audio.play();
+    } catch {
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(textToRead);
+        utterance.lang = langCode === "en" ? "en-US" : "ml-IN";
+        utterance.onend = () => setIsPlayingAudio(false);
+        utterance.onerror = () => {
+          setIsPlayingAudio(false);
+          toast.error("Audio playback is unavailable.");
+        };
+        window.speechSynthesis.speak(utterance);
+      } else {
+        toast.error("Failed to play audio.");
+        setIsPlayingAudio(false);
+      }
+    }
   };
 
   const resetScanner = () => {
-    setUploadedImage(null); setPreviewImage(null); setTempFile(null); 
-    setErrorMsg(null); setRawText(""); setCorrectedText(""); setTranslation("");
+    setUploadedImage(null);
+    setPreviewImage(null);
+    setErrorMsg(null);
+    setRawText("");
+    setCorrectedText("");
+    setTranslation("");
   };
 
   const getCurrentText = () => {
     switch (activeTab) {
-      case "corrected": return correctedText;
-      case "translation": return translation;
-      case "raw": return rawText;
-      default: return "";
+      case "corrected":
+        return correctedText;
+      case "translation":
+        return translation;
+      case "raw":
+        return rawText;
+      default:
+        return "";
     }
   };
 
   const copyToClipboard = async () => {
-    await navigator.clipboard.writeText(getCurrentText());
-    setCopied(true); setTimeout(() => setCopied(false), 2000);
+    const text = getCurrentText();
+    if (!text) return;
+    await navigator.clipboard.writeText(text);
+    setCopied(true);
+    toast.success("Copied to clipboard.");
+    setTimeout(() => setCopied(false), 1800);
   };
 
   const tabs = [
-    { id: "corrected" as const, label: "Corrected", sublabel: "Malayalam", icon: FileText },
-    { id: "translation" as const, label: "Translation", sublabel: "English", icon: Languages },
-    { id: "raw" as const, label: "Raw OCR", sublabel: "Unprocessed", icon: ScanText },
+    { id: "corrected" as const, label: "Malayalam Text", icon: FileText },
+    { id: "translation" as const, label: "English Translation", icon: Languages },
+    { id: "raw" as const, label: "Raw Recognition", icon: ScanText },
   ];
 
   return (
-    // FIX 1: overflow-x-hidden ensures no horizontal scrolling
-    // FIX 2: min-h-screen ensures full height coverage
-    <div className="min-h-screen pt-16 pb-12 px-4 overflow-x-hidden w-full max-w-[100vw] relative">
-      {/* Background Glow */}
-      <div className="hero-glow -top-40 -right-40 animate-glow-pulse" />
-      <div className="hero-glow -bottom-40 -left-40 animate-glow-pulse" style={{animationDelay: "1.5s"}} />
-
-      <div className="relative z-10">
-      {showCamera && <CameraCapture onCapture={handleCameraCapture} onClose={() => setShowCamera(false)} />}
-      
-      {showCropper && uploadedImage && (
-        <CropEditor 
-          imageSrc={uploadedImage} 
-          initialPoints={initialCropPoints} 
-          onConfirm={processImage} 
-          onCancel={() => { setShowCropper(false); setUploadedImage(null); }} 
+    <div className="min-h-screen pt-14 bg-background text-foreground">
+      {showCamera && (
+        <CameraCapture
+          onCapture={handleCameraCapture}
+          onClose={() => setShowCamera(false)}
         />
       )}
 
-      <div className="max-w-7xl mx-auto w-full">
+      {showCropper && uploadedImage && (
+        <CropEditor
+          imageSrc={uploadedImage}
+          initialPoints={initialCropPoints}
+          onConfirm={processImage}
+          onCancel={() => {
+            setShowCropper(false);
+            setUploadedImage(null);
+          }}
+        />
+      )}
+
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
         {!uploadedImage || showCropper ? (
-            /* --- UPLOAD SCREEN --- */
-            <div className="min-h-[75vh] flex flex-col items-center justify-center relative w-full">
-             
-             {/* Removed duplicate decorative elements - using global hero-glow instead */}
-             
-             <div className="w-full max-w-4xl px-4">
-               <div className="text-center mb-10 animate-fade-in relative">
-                 <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-primary/5 border border-primary/20 text-primary text-sm font-semibold mb-6 shadow-sm backdrop-blur-sm glass-button liquid-glow">
-                    <Sparkles className="w-4 h-4" /> 
-                    Ready to digitize
-                 </div>
-                 <h1 className="font-display text-4xl md:text-6xl font-bold tracking-tight text-foreground mb-6 bg-clip-text text-transparent bg-gradient-to-r from-foreground to-foreground/70">
-                   Capture Your Moment
-                 </h1>
-                 <p className="text-muted-foreground text-lg md:text-xl max-w-2xl mx-auto leading-relaxed">
-                   Transform handwritten Malayalam notes into digital text instantly. <br className="hidden md:block"/>
-                   Secure, fast, and accurate.
-                 </p>
-               </div>
-               
-               <div className="grid md:grid-cols-2 gap-6 animate-slide-up relative z-10 text-left">
-                 {/* Upload Card */}
-                 <label className="group relative cursor-pointer w-full">
-                   <input type="file" accept="image/*" onChange={handleFileSelect} className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20" />
-                   <div className="h-64 rounded-3xl border border-border bg-card/50 backdrop-blur-sm hover:border-primary hover:shadow-2xl hover:shadow-primary/10 hover:-translate-y-1 active:scale-[0.98] transition-all duration-300 ease-out flex flex-col items-center justify-center p-8 text-center relative overflow-hidden glass-card depth-shift liquid-light">
-                     {/* Animated background glow */}
-                     <div className="absolute inset-0 bg-gradient-to-br from-primary/0 via-primary/0 to-primary/0 group-hover:from-primary/5 group-hover:via-primary/3 group-hover:to-transparent transition-all duration-500" />
-                     
-                     <div className="w-20 h-20 rounded-2xl bg-primary/10 flex items-center justify-center mb-6 group-hover:scale-110 group-hover:-rotate-3 group-active:scale-95 transition-all duration-300 ease-out relative z-10 liquid-glow soft-scale">
-                        <Upload className="w-10 h-10 text-primary group-hover:scale-110 transition-transform duration-300" />
-                     </div>
-                     <h3 className="font-display font-bold text-xl text-foreground mb-2 relative z-10">Upload Image</h3>
-                     <p className="text-sm text-muted-foreground relative z-10 max-w-[200px] mx-auto">
-                        Drag & drop or click to browse files
-                     </p>
-                     <div className="mt-4 flex gap-2 justify-center opacity-60 relative z-10">
-                        <span className="text-[10px] bg-muted px-2 py-1 rounded">JPG</span>
-                        <span className="text-[10px] bg-muted px-2 py-1 rounded">PNG</span>
-                        <span className="text-[10px] bg-muted px-2 py-1 rounded">HEIC</span>
-                     </div>
-                   </div>
-                 </label>
+          /* --- UPLOAD & CAPTURE HUB --- */
+          <div className="max-w-4xl mx-auto space-y-8 py-4">
+            <div className="space-y-2">
+              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+                Document Scanner
+              </h1>
+              <p className="text-sm sm:text-base text-muted-foreground">
+                Upload a photo of handwritten Malayalam or capture one with your camera.
+                You can adjust the page corners before digitizing.
+              </p>
+            </div>
 
-                 {/* Camera Card */}
-                 <button onClick={() => setShowCamera(true)} className="group h-64 w-full rounded-3xl border border-border bg-card/50 backdrop-blur-sm hover:border-primary hover:shadow-2xl hover:shadow-primary/10 hover:-translate-y-1 active:scale-[0.98] transition-all duration-300 ease-out flex flex-col items-center justify-center p-8 relative overflow-hidden glass-card depth-shift liquid-light">
-                   {/* Animated background glow */}
-                   <div className="absolute inset-0 bg-gradient-to-br from-primary/0 via-primary/0 to-primary/0 group-hover:from-primary/5 group-hover:via-primary/3 group-hover:to-transparent transition-all duration-500" />
-                   
-                   <div className="w-20 h-20 rounded-2xl bg-secondary/80 flex items-center justify-center mb-6 group-hover:scale-110 group-hover:rotate-3 group-active:scale-95 transition-all duration-300 ease-out relative z-10 liquid-glow soft-scale">
-                     <Camera className="w-10 h-10 text-primary group-hover:scale-110 transition-transform duration-300" />
-                   </div>
-                   <h3 className="font-display font-bold text-xl text-foreground mb-2 relative z-10">Use Camera</h3>
-                   <p className="text-sm text-muted-foreground relative z-10 max-w-[200px] mx-auto">
-                     Capture directly from your device
-                   </p>
-                    <div className="mt-4 flex gap-2 justify-center opacity-60 relative z-10">
-                        <span className="text-[10px] bg-muted px-2 py-1 rounded">Mobile</span>
-                        <span className="text-[10px] bg-muted px-2 py-1 rounded">Webcam</span>
-                    </div>
-                 </button>
-               </div>
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-4">
+              {/* Dropzone */}
+              <div
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={handleDrop}
+                onClick={() => fileInputRef.current?.click()}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    fileInputRef.current?.click();
+                  }
+                }}
+                className={`sm:col-span-3 rounded-xl border-2 border-dashed p-8 flex flex-col items-center justify-center text-center cursor-pointer transition-colors min-h-[260px] bg-card ${
+                  isDragging
+                    ? "border-primary bg-accent/40"
+                    : "border-border hover:border-primary/60 hover:bg-secondary/30"
+                }`}
+              >
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handleFileSelect}
+                  className="hidden"
+                />
+                <div className="w-11 h-11 rounded-lg bg-accent flex items-center justify-center mb-4">
+                  <Upload className="w-5 h-5 text-primary" />
+                </div>
+                <p className="text-sm font-semibold text-foreground">
+                  Drop a page image here, or click to browse
+                </p>
+                <p className="text-xs text-muted-foreground mt-1.5">
+                  JPEG, PNG, WebP, or BMP up to 10 MB
+                </p>
+              </div>
 
-                {/* Footer Info */}
-               <div className="mt-12 flex justify-center gap-8 text-muted-foreground/60 text-sm animate-fade-in delay-200">
-                  <div className="flex items-center gap-2">
-                    <Shield className="w-4 h-4" /> Secure Processing
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Zap className="w-4 h-4" /> Instant OCR
-                  </div>
-               </div>
+              {/* Camera Trigger */}
+              <button
+                type="button"
+                onClick={() => setShowCamera(true)}
+                className="sm:col-span-2 rounded-xl border border-border bg-card hover:bg-secondary/40 hover:border-primary/50 p-8 flex flex-col items-center justify-center text-center transition-colors min-h-[260px]"
+              >
+                <div className="w-11 h-11 rounded-lg bg-accent flex items-center justify-center mb-4">
+                  <Camera className="w-5 h-5 text-primary" />
+                </div>
+                <p className="text-sm font-semibold text-foreground">
+                  Take a Photo
+                </p>
+                <p className="text-xs text-muted-foreground mt-1.5">
+                  Use your device camera to capture a notebook or letter
+                </p>
+              </button>
+            </div>
 
-             </div>
-           </div>
+            {/* Capture Tips */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+              <div className="rounded-lg border border-border bg-card p-4 flex items-start gap-3">
+                <Sun className="w-4 h-4 text-primary mt-0.5 shrink-0" />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold text-foreground">Even lighting</p>
+                  <p className="text-xs text-muted-foreground">
+                    Avoid harsh shadows across the handwritten lines.
+                  </p>
+                </div>
+              </div>
+              <div className="rounded-lg border border-border bg-card p-4 flex items-start gap-3">
+                <Maximize2 className="w-4 h-4 text-primary mt-0.5 shrink-0" />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold text-foreground">Frame the page</p>
+                  <p className="text-xs text-muted-foreground">
+                    Keep all four corners visible for clean perspective alignment.
+                  </p>
+                </div>
+              </div>
+              <div className="rounded-lg border border-border bg-card p-4 flex items-start gap-3">
+                <CheckCircle2 className="w-4 h-4 text-primary mt-0.5 shrink-0" />
+                <div className="space-y-0.5">
+                  <p className="text-xs font-semibold text-foreground">Editable results</p>
+                  <p className="text-xs text-muted-foreground">
+                    Review and refine Malayalam text before exporting to PDF.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
         ) : (
-          /* --- RESULTS SCREEN --- */
-          <div className="animate-fade-in w-full">
-            <Button variant="ghost" onClick={resetScanner} className="mb-4 gap-2 text-muted-foreground hover:text-foreground hover:bg-muted/50 hover:scale-105 active:scale-95 transition-all duration-200 ease-out -ml-2 glass-button"><ArrowLeft className="w-4 h-4 group-hover:-translate-x-1 transition-transform duration-200" /> New Scan</Button>
-            
-            <div className="grid lg:grid-cols-5 gap-6 lg:gap-8 w-full">
-              
-              {/* LEFT COLUMN: IMAGE PREVIEW */}
-              <div className="lg:col-span-2">
-                <div className="lg:sticky lg:top-24">
-                  <div className="bg-card rounded-3xl border border-border shadow-lg hover:shadow-xl hover:border-primary/20 transition-all duration-300 ease-out overflow-hidden glass-card depth-shift">
-                    <div className="p-4 border-b border-border bg-muted/30 backdrop-blur-sm">
-                      <div className="flex items-center gap-3">
-                        <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center"><FileText className="w-4 h-4 text-primary" /></div>
-                        <div>
-                            <h3 className="font-display font-semibold text-sm text-foreground">Input Document</h3>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="p-4 bg-muted/10 backdrop-blur-sm flex justify-center">
-                        <img 
-                            src={previewImage || uploadedImage || ""} 
-                            alt="Document" 
-                            className="w-full h-auto rounded-xl object-contain max-h-[35vh] lg:max-h-[60vh]" 
-                        />
-                    </div>
-                  </div>
+          /* --- DOCUMENT WORKBENCH --- */
+          <div className="space-y-5">
+            {/* Top Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
+              <div className="flex items-center gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={resetScanner}
+                  className="h-8 gap-1.5 text-xs"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  New Scan
+                </Button>
+                <h1 className="text-base sm:text-lg font-semibold text-foreground">
+                  Document Workbench
+                </h1>
+              </div>
+
+              {!isLoading && !errorMsg && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleDownloadPDF}
+                    disabled={isDownloading || !correctedText.trim() || !translation.trim()}
+                    className="h-8 gap-1.5 text-xs"
+                  >
+                    {isDownloading ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Download className="w-3.5 h-3.5" />
+                    )}
+                    Export PDF
+                  </Button>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              {/* Left: Document Preview */}
+              <div className="lg:col-span-5 bg-card border border-border rounded-xl overflow-hidden">
+                <div className="px-4 py-2.5 border-b border-border bg-secondary/40 flex items-center justify-between">
+                  <span className="text-xs font-medium text-foreground">
+                    Original Page
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    Scanned image
+                  </span>
+                </div>
+                <div className="p-4 bg-background/50 flex items-center justify-center min-h-[280px] max-h-[540px]">
+                  {previewImage && (
+                    <img
+                      src={previewImage}
+                      alt="Scanned Malayalam document"
+                      className="max-h-[500px] w-auto object-contain rounded border border-border"
+                    />
+                  )}
                 </div>
               </div>
 
-              {/* RIGHT COLUMN: TEXT OUTPUT */}
-              <div className="lg:col-span-3 space-y-4 lg:space-y-6 min-w-0"> {/* min-w-0 prevents flex items from overflowing */}
-                  
-                  {/* Tabs */}
-                  <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide max-w-full">
-                    {tabs.map((tab) => (
-                      <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`flex-shrink-0 flex items-center gap-2 lg:gap-3 px-4 py-3 rounded-2xl border-2 transition-all duration-300 ease-out hover:scale-[1.02] active:scale-[0.98] glass-button ${activeTab === tab.id ? "border-primary bg-primary/5 shadow-md shadow-primary/10 backdrop-blur-md" : "border-border bg-card hover:border-primary/40 hover:bg-primary/5 hover:shadow-lg backdrop-blur-sm"}`}>
-                        <div className={`w-8 h-8 lg:w-10 lg:h-10 rounded-xl flex items-center justify-center transition-all duration-300 ${activeTab === tab.id ? "bg-primary text-primary-foreground scale-105" : "bg-muted text-muted-foreground group-hover:scale-110"}`}><tab.icon className="w-4 h-4 lg:w-5 lg:h-5 transition-transform duration-300" /></div>
-                        <div className="text-left"><p className={`font-semibold text-xs lg:text-sm transition-colors duration-200 ${activeTab === tab.id ? "text-foreground" : "text-muted-foreground"}`}>{tab.label}</p></div>
-                      </button>
-                    ))}
+              {/* Right: Output & Editor */}
+              <div className="lg:col-span-7 bg-card border border-border rounded-xl overflow-hidden flex flex-col">
+                {/* Tabs */}
+                <div className="px-3 pt-2.5 border-b border-border bg-secondary/40 flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-1" role="tablist">
+                    {tabs.map((tab) => {
+                      const Icon = tab.icon;
+                      const active = activeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={active}
+                          onClick={() => setActiveTab(tab.id)}
+                          className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 transition-colors -mb-px ${
+                            active
+                              ? "border-primary text-foreground bg-card rounded-t-md"
+                              : "border-transparent text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          <Icon className="w-3.5 h-3.5" />
+                          {tab.label}
+                        </button>
+                      );
+                    })}
                   </div>
 
-                  {/* Output Area */}
-                  <div className="bg-card rounded-3xl border border-border shadow-lg hover:shadow-xl hover:border-primary/20 transition-all duration-300 ease-out overflow-hidden flex flex-col w-full glass-card depth-shift">
-                    <div className="p-4 border-b border-border bg-muted/30 backdrop-blur-sm flex items-center justify-between shrink-0 flex-wrap gap-2">
-                      <div className="flex items-center gap-3"><h3 className="font-display font-semibold text-sm text-foreground">{tabs.find(t => t.id === activeTab)?.label}</h3></div>
-                      <div className="flex gap-2 ml-auto">
-                          {(activeTab === "corrected" || activeTab === "translation") && !isLoading && !errorMsg && (
-                            <Button variant="outline" size="sm" onClick={handlePlayAudio} disabled={isPlayingAudio} className="gap-2 rounded-xl h-8 text-xs hover:scale-105 hover:shadow-md active:scale-95 transition-all duration-200 ease-out glass-button elevation-lift">
-                              {isPlayingAudio ? <Loader2 className="w-3 h-3 animate-spin" /> : <Volume2 className="w-3 h-3" />}
-                              {isPlayingAudio ? "Playing" : "Read"}
-                            </Button>
+                  {!isLoading && !errorMsg && (
+                    <div className="flex items-center gap-1 pb-2">
+                      {activeTab !== "raw" && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={handlePlayAudio}
+                          disabled={isPlayingAudio || !getCurrentText().trim()}
+                          className="h-7 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                        >
+                          {isPlayingAudio ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Volume2 className="w-3.5 h-3.5" />
                           )}
-                          {activeTab === "corrected" && !isLoading && !errorMsg && (
-                            <Button variant="outline" size="sm" onClick={handleRetranslate} disabled={isRetranslating} className="gap-2 rounded-xl h-8 text-xs border-primary/20 text-primary hover:bg-primary/10 hover:border-primary/40 hover:scale-105 hover:shadow-md hover:shadow-primary/20 active:scale-95 transition-all duration-200 ease-out glass-button liquid-glow">
-                              <RefreshCw className={`w-3 h-3 transition-transform duration-300 ${isRetranslating ? 'animate-spin' : 'group-hover:rotate-180'}`} /> Update
-                            </Button>
-                          )}
-                          {!isLoading && !errorMsg && getCurrentText() && (
-                          <Button variant="outline" size="sm" onClick={copyToClipboard} className="gap-2 rounded-xl h-8 hover:scale-105 hover:shadow-md active:scale-95 transition-all duration-200 ease-out glass-button elevation-lift">
-                              {copied ? <Check className="w-3 h-3 text-green-500 scale-110" /> : <Copy className="w-3 h-3" />}
-                          </Button>
-                          )}
-                          {activeTab === "translation" && !isLoading && !errorMsg && correctedText && translation && (
-                            <Button variant="outline" size="sm" onClick={handleDownloadPDF} disabled={isDownloading} className="gap-2 rounded-xl h-8 text-xs hover:scale-105 hover:shadow-md active:scale-95 transition-all duration-200 ease-out glass-button elevation-lift">
-                              {isDownloading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
-                            </Button>
-                          )}
-                      </div>
-                    </div>
-                    
-                    <div className="flex-1 min-h-[50vh] lg:min-h-[400px] flex flex-col relative w-full">
-                      {isLoading ? (
-                        <div className="flex items-center justify-center h-64 m-auto">
-                          <Loader message="Processing..." size="lg" />
-                        </div>
-                      ) : errorMsg ? (
-                        <div className="flex flex-col items-center justify-center h-64 text-center p-4 m-auto">
-                          <AlertCircle className="w-12 h-12 text-red-500 mb-4" />
-                          <h3 className="text-lg font-semibold text-foreground">Error</h3>
-                          <p className="text-muted-foreground">{errorMsg}</p>
-                        </div>
-                      ) : (
-                        <>
-                          <textarea
-                            // FIX: text-base ensures iOS doesn't auto-zoom (min 16px)
-                            className={`w-full flex-1 p-6 bg-transparent border-none resize-none focus:ring-0 text-base lg:text-lg leading-relaxed text-foreground ${activeTab !== "translation" ? "font-malayalam" : ""}`}
-                            value={activeTab === "corrected" ? correctedText : activeTab === "translation" ? translation : rawText}
-                            onChange={(e) => {
-                              if (activeTab === "corrected") setCorrectedText(e.target.value);
-                              if (activeTab === "translation") setTranslation(e.target.value);
-                            }}
-                            placeholder="No text detected."
-                          />
-                          {activeTab === "corrected" && (
-                            <div className="border-t border-border bg-muted/10 backdrop-blur-md p-4 animate-in slide-in-from-bottom-2 sticky bottom-0 z-10 glass-elevated">
-                              <MalayalamKeyboard onChange={setCorrectedText} inputName="malayalamInput" inputValue={correctedText} />
-                            </div>
-                          )}
-                        </>
+                          Listen
+                        </Button>
                       )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={copyToClipboard}
+                        disabled={!getCurrentText().trim()}
+                        className="h-7 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                      >
+                        {copied ? (
+                          <Check className="w-3.5 h-3.5 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-3.5 h-3.5" />
+                        )}
+                        {copied ? "Copied" : "Copy"}
+                      </Button>
                     </div>
-                  </div>
+                  )}
+                </div>
+
+                {/* Body */}
+                <div className="p-5 min-h-[360px] flex flex-col justify-between">
+                  {isLoading ? (
+                    <div className="flex-1 flex items-center justify-center">
+                      <Loader message="Reading handwriting and translating..." size="md" />
+                    </div>
+                  ) : errorMsg ? (
+                    <div className="flex-1 flex flex-col items-center justify-center text-center py-8 space-y-3">
+                      <AlertCircle className="w-8 h-8 text-destructive" />
+                      <div className="space-y-1 max-w-md">
+                        <p className="text-sm font-semibold text-foreground">
+                          Could not process this image
+                        </p>
+                        <p className="text-xs text-muted-foreground">{errorMsg}</p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={resetScanner}
+                      >
+                        Try Another Image
+                      </Button>
+                    </div>
+                  ) : (
+                    <>
+                      {activeTab === "corrected" && (
+                        <div className="space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs text-muted-foreground">
+                              {countWords(correctedText)} words · Edit if needed, then update the translation.
+                            </p>
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={handleRetranslate}
+                              disabled={isRetranslating || !correctedText.trim()}
+                              className="h-8 text-xs gap-1.5"
+                            >
+                              <RefreshCw
+                                className={`w-3.5 h-3.5 ${isRetranslating ? "animate-spin" : ""}`}
+                              />
+                              Update Translation
+                            </Button>
+                          </div>
+
+                          <textarea
+                            value={correctedText}
+                            onChange={(e) => setCorrectedText(e.target.value)}
+                            rows={6}
+                            placeholder="Recognized Malayalam text will appear here..."
+                            className="w-full rounded-lg border border-border bg-background p-3.5 font-malayalam text-base sm:text-lg leading-[1.8] text-foreground focus:outline-none focus:ring-2 focus:ring-ring resize-y"
+                          />
+
+                          <MalayalamKeyboard
+                            onChange={setCorrectedText}
+                            inputName="scannerCorrectedInput"
+                            inputValue={correctedText}
+                          />
+                        </div>
+                      )}
+
+                      {activeTab === "translation" && (
+                        <div className="space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-xs text-muted-foreground">
+                              {countWords(translation)} words · English translation
+                            </p>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={handleRetranslate}
+                              disabled={isRetranslating || !correctedText.trim()}
+                              className="h-8 text-xs gap-1.5"
+                            >
+                              <RefreshCw
+                                className={`w-3.5 h-3.5 ${isRetranslating ? "animate-spin" : ""}`}
+                              />
+                              Re-translate
+                            </Button>
+                          </div>
+
+                          <div className="rounded-lg border border-border bg-background p-4 min-h-[200px]">
+                            {isRetranslating ? (
+                              <Loader message="Updating translation..." size="sm" />
+                            ) : translation ? (
+                              <p className="text-base leading-relaxed text-foreground whitespace-pre-wrap">
+                                {translation}
+                              </p>
+                            ) : (
+                              <p className="text-sm text-muted-foreground">
+                                No English translation available yet. Click Re-translate above.
+                              </p>
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {activeTab === "raw" && (
+                        <div className="space-y-3">
+                          <p className="text-xs text-muted-foreground">
+                            Unedited character output before spell correction.
+                          </p>
+                          <div className="rounded-lg border border-border bg-background p-4 min-h-[200px]">
+                            <p className="font-malayalam text-base leading-[1.8] text-muted-foreground whitespace-pre-wrap">
+                              {rawText || "No raw output."}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
             </div>
           </div>
         )}
-      </div>
-      </div>
+      </main>
     </div>
   );
 }

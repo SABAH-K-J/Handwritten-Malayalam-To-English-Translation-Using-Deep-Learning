@@ -2,25 +2,36 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { MalayalamKeyboard } from "@/components/MalayalamKeyboard";
 import { Loader } from "@/components/Loader";
-import { 
-  Languages, Copy, Check, Volume2, Loader2, 
-  ArrowRight, Sparkles, RotateCcw, FileText 
+import {
+  Languages,
+  Copy,
+  Check,
+  Volume2,
+  Loader2,
+  RotateCcw,
+  AlertCircle,
 } from "lucide-react";
+import { toast } from "sonner";
+import { synthesizeSpeech, translateText } from "@/lib/api";
 
-const rawApiUrl = import.meta.env.VITE_API_URL || "";
-const BASE_URL = rawApiUrl.replace(/\/+$/, ""); // Ensure no double slashes
+const QUICK_SAMPLES = [
+  { label: "Greeting", text: "സുഖമാണോ? എല്ലാവർക്കും നന്മകൾ നേരുന്നു." },
+  { label: "Travel", text: "രാവിലെ എട്ട് മണിക്ക് ബസ് സ്റ്റാൻഡിൽ എത്തണം." },
+  { label: "Poetry", text: "സ്വാതന്ത്ര്യം തന്നെ അമൃതം, സ്വാതന്ത്ര്യം തന്നെ ജീവനം." },
+];
 
 export default function Translation() {
   const [malayalamText, setMalayalamText] = useState("");
   const [englishText, setEnglishText] = useState("");
+
   const [isTranslating, setIsTranslating] = useState(false);
-  const [isPlayingAudio, setIsPlayingAudio] = useState(false);
+  const [playingLang, setPlayingLang] = useState<"ml" | "en" | null>(null);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const handleTranslate = async () => {
     if (!malayalamText.trim()) {
-      setError("Please enter Malayalam text to translate");
+      setError("Enter Malayalam text to translate.");
       return;
     }
 
@@ -28,70 +39,61 @@ export default function Translation() {
     setError(null);
 
     try {
-      const response = await fetch(`${BASE_URL}/translate`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: malayalamText }),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Translation failed");
-      }
-
-      setEnglishText(data.translation || "");
-    } catch (err: any) {
+      const result = await translateText(malayalamText);
+      setEnglishText(result.translation);
+    } catch (err: unknown) {
       console.error("Translation error:", err);
-      setError(err.message || "Failed to connect to translation service");
+      setError(
+        err instanceof Error ? err.message : "Translation service is temporarily unavailable."
+      );
       setEnglishText("");
     } finally {
       setIsTranslating(false);
     }
   };
 
-  const handlePlayAudio = async () => {
-    if (!englishText.trim()) return;
+  const handlePlayAudio = async (lang: "ml" | "en") => {
+    const text = lang === "ml" ? malayalamText : englishText;
+    if (!text.trim()) return;
 
-    setIsPlayingAudio(true);
-
+    setPlayingLang(lang);
     try {
-      const response = await fetch(`${BASE_URL}/tts`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: englishText, lang: "en" }),
-      });
-
-      if (!response.ok) throw new Error("Audio generation failed");
-
-      const blob = await response.blob();
+      const blob = await synthesizeSpeech(text, lang);
       const audioUrl = URL.createObjectURL(blob);
       const audio = new Audio(audioUrl);
-      
       audio.onended = () => {
-        setIsPlayingAudio(false);
+        setPlayingLang(null);
         URL.revokeObjectURL(audioUrl);
       };
-      
       audio.onerror = () => {
-        setIsPlayingAudio(false);
+        setPlayingLang(null);
         URL.revokeObjectURL(audioUrl);
       };
-      
-      audio.play();
-    } catch (err) {
-      console.error("TTS error:", err);
-      alert("Failed to play audio");
-      setIsPlayingAudio(false);
+      await audio.play();
+    } catch {
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.lang = lang === "en" ? "en-US" : "ml-IN";
+        utterance.onend = () => setPlayingLang(null);
+        utterance.onerror = () => {
+          setPlayingLang(null);
+          toast.error("Audio playback is unavailable.");
+        };
+        window.speechSynthesis.speak(utterance);
+      } else {
+        toast.error("Failed to play audio.");
+        setPlayingLang(null);
+      }
     }
   };
 
   const copyToClipboard = async () => {
     if (!englishText.trim()) return;
-    
     await navigator.clipboard.writeText(englishText);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    toast.success("Copied to clipboard.");
+    setTimeout(() => setCopied(false), 1800);
   };
 
   const handleReset = () => {
@@ -101,160 +103,187 @@ export default function Translation() {
   };
 
   return (
-    <div className="min-h-screen pt-16 pb-12 px-4 overflow-x-hidden w-full max-w-[100vw] relative">
-      {/* Background Glow */}
-      <div className="hero-glow -top-40 -right-40 animate-glow-pulse" />
-      <div className="hero-glow -bottom-40 -left-40 animate-glow-pulse" style={{animationDelay: "1.5s"}} />
+    <div className="min-h-screen pt-14 bg-background text-foreground">
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12 space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="space-y-1">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
+              Malayalam to English Translator
+            </h1>
+            <p className="text-sm text-muted-foreground">
+              Type or paste Malayalam text, or use the on-screen Malayalam keyboard.
+            </p>
+          </div>
 
-      <div className="relative z-10 max-w-5xl mx-auto">
-        {/* Simplified Header */}
-        <div className="text-center mb-8 animate-fade-in">
-          <h1 className="font-display text-3xl md:text-5xl font-bold tracking-tight text-foreground mb-3">
-            Translation
-          </h1>
-          <p className="text-muted-foreground text-base md:text-lg">
-            Malayalam to English
-          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs text-muted-foreground mr-1">Try sample:</span>
+            {QUICK_SAMPLES.map((sample) => (
+              <button
+                key={sample.label}
+                type="button"
+                onClick={() => {
+                  setMalayalamText(sample.text);
+                  setError(null);
+                }}
+                className="px-2.5 py-1 rounded-md border border-border bg-card hover:bg-secondary text-xs font-medium text-foreground transition-colors"
+              >
+                {sample.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {/* Unified Translation Container */}
-        <div className="bg-card rounded-3xl border border-border shadow-lg hover:shadow-xl hover:border-primary/20 transition-all duration-300 ease-out overflow-hidden animate-slide-up group glass-card depth-shift">
-          
-          {/* Malayalam Input Section */}
-          <div className="border-b border-border">
-            <div className="p-4 bg-muted/20 backdrop-blur-sm border-b border-border/50">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center liquid-glow">
-                    <FileText className="w-4 h-4 text-primary" />
-                  </div>
-                  <h3 className="font-display font-semibold text-sm text-foreground">Malayalam</h3>
-                </div>
+        {/* Two-Pane Translator */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 border border-border rounded-xl overflow-hidden bg-card">
+          {/* Left: Malayalam Input */}
+          <div className="flex flex-col border-b lg:border-b-0 lg:border-r border-border">
+            <div className="px-4 py-3 border-b border-border bg-secondary/40 flex items-center justify-between">
+              <span className="text-xs font-semibold text-foreground">
+                Malayalam
+              </span>
+              <div className="flex items-center gap-2">
+                {malayalamText.trim() && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handlePlayAudio("ml")}
+                    disabled={playingLang !== null}
+                    className="h-7 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                  >
+                    {playingLang === "ml" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5" />
+                    )}
+                    Listen
+                  </Button>
+                )}
+                <span className="text-xs text-muted-foreground">
+                  {malayalamText.length} chars
+                </span>
               </div>
             </div>
 
-            <div className="p-6">
+            <div className="p-4 flex-1 flex flex-col gap-4">
               <textarea
                 value={malayalamText}
                 onChange={(e) => setMalayalamText(e.target.value)}
                 placeholder="നിങ്ങളുടെ മലയാളം വാചകം ഇവിടെ നൽകുക..."
-                className="w-full bg-transparent border-none resize-none focus:ring-0 text-lg leading-relaxed text-foreground font-malayalam placeholder:text-muted-foreground/50 focus:placeholder:text-muted-foreground/30 transition-all duration-200 min-h-[120px] focus-visible:outline-none"
+                rows={7}
+                className="w-full flex-1 bg-transparent border-0 resize-none focus:outline-none font-malayalam text-lg leading-[1.8] text-foreground placeholder:text-muted-foreground/50"
               />
-              
-              {/* Malayalam Keyboard - Compact */}
-              <div className="border-t border-border/50 pt-4 mt-2 glass-elevated backdrop-blur-md rounded-lg p-2">
-                <MalayalamKeyboard 
-                  onChange={setMalayalamText} 
-                  inputName="malayalamTranslationInput" 
-                  inputValue={malayalamText} 
+
+              <div className="pt-3 border-t border-border">
+                <MalayalamKeyboard
+                  onChange={setMalayalamText}
+                  inputName="malayalamTranslationInput"
+                  inputValue={malayalamText}
                 />
               </div>
             </div>
-          </div>
 
-          {/* Translation Action Bar */}
-          <div className="px-6 py-3 bg-muted/10 backdrop-blur-sm border-y border-border/50 flex items-center justify-between">
-            <div className="flex-1" />
-            <Button
-              onClick={handleTranslate}
-              disabled={isTranslating || !malayalamText.trim()}
-              size="sm"
-              className="relative overflow-hidden group gap-2 rounded-xl shadow-md hover:scale-105 active:scale-95 transition-all duration-300 ease-out disabled:opacity-50 disabled:hover:scale-100 glass-button liquid-glow elevation-lift"
-            >
-              <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white to-transparent opacity-0 group-hover:opacity-20 transition-opacity duration-500" />
-              <span className="relative flex items-center gap-2">
-                <Languages className="w-4 h-4" />
-                {isTranslating ? "Translating..." : "Translate"}
-              </span>
-            </Button>
-            <div className="flex-1 flex justify-end">
+            {/* Action Bar */}
+            <div className="px-4 py-3 border-t border-border bg-secondary/20 flex items-center justify-between gap-2">
               <Button
-                onClick={handleReset}
+                type="button"
                 variant="ghost"
                 size="sm"
-                className="gap-2 rounded-xl hover:scale-105 active:scale-95 transition-all duration-200 ease-out glass-button"
+                onClick={handleReset}
+                disabled={!malayalamText && !englishText && !error}
+                className="h-8 text-xs gap-1.5 text-muted-foreground"
               >
-                <RotateCcw className="w-4 h-4" />
+                <RotateCcw className="w-3.5 h-3.5" />
+                Clear
+              </Button>
+
+              <Button
+                type="button"
+                size="sm"
+                onClick={handleTranslate}
+                disabled={isTranslating || !malayalamText.trim()}
+                className="h-9 px-4 text-xs font-medium gap-1.5"
+              >
+                <Languages className="w-3.5 h-3.5" />
+                {isTranslating ? "Translating..." : "Translate to English"}
               </Button>
             </div>
           </div>
 
-          {/* English Output Section */}
-          <div>
-            <div className="p-4 bg-muted/20 backdrop-blur-sm border-b border-border/50">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <div className="w-8 h-8 rounded-lg bg-secondary/80 flex items-center justify-center liquid-glow">
-                    <Languages className="w-4 h-4 text-primary" />
-                  </div>
-                  <h3 className="font-display font-semibold text-sm text-foreground">English</h3>
+          {/* Right: English Output */}
+          <div className="flex flex-col bg-background/40">
+            <div className="px-4 py-3 border-b border-border bg-secondary/40 flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-foreground">
+                English
+              </span>
+
+              {englishText && !isTranslating && (
+                <div className="flex items-center gap-1">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => handlePlayAudio("en")}
+                    disabled={playingLang !== null}
+                    className="h-7 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                  >
+                    {playingLang === "en" ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Volume2 className="w-3.5 h-3.5" />
+                    )}
+                    Listen
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={copyToClipboard}
+                    className="h-7 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+                  >
+                    {copied ? (
+                      <Check className="w-3.5 h-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    {copied ? "Copied" : "Copy"}
+                  </Button>
                 </div>
-                
-                {/* TTS and Copy Buttons */}
-                {englishText && !isTranslating && (
-                  <div className="flex gap-2 animate-fade-in">
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      onClick={handlePlayAudio} 
-                      disabled={isPlayingAudio}
-                      className="gap-2 rounded-xl hover:scale-105 hover:bg-muted/50 active:scale-95 transition-all duration-200 ease-out glass-button elevation-lift"
-                    >
-                      {isPlayingAudio ? (
-                        <Loader2 className="w-4 h-4 animate-spin" />
-                      ) : (
-                        <Volume2 className="w-4 h-4" />
-                      )}
-                    </Button>
-                    
-                    <Button 
-                      variant="ghost" 
-                      size="sm" 
-                      onClick={copyToClipboard}
-                      className="gap-2 rounded-xl hover:scale-105 hover:bg-muted/50 active:scale-95 transition-all duration-200 ease-out glass-button elevation-lift"
-                    >
-                      {copied ? (
-                        <Check className="w-4 h-4 text-green-500 scale-110" />
-                      ) : (
-                        <Copy className="w-4 h-4" />
-                      )}
-                    </Button>
-                  </div>
-                )}
-              </div>
+              )}
             </div>
 
-            <div className="p-6 min-h-[200px] flex items-center justify-center">
+            <div className="p-5 flex-1 flex flex-col justify-between min-h-[280px]">
               {isTranslating ? (
-                <Loader message="Translating..." size="md" />
+                <div className="flex-1 flex items-center justify-center">
+                  <Loader message="Translating..." size="md" />
+                </div>
               ) : error ? (
-                <div className="flex flex-col items-center justify-center text-center space-y-3 animate-fade-in">
-                  <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center">
-                    <span className="text-2xl">⚠️</span>
-                  </div>
-                  <div>
-                    <h3 className="text-base font-semibold text-foreground mb-1">Translation Error</h3>
-                    <p className="text-sm text-muted-foreground">{error}</p>
+                <div className="flex-1 flex flex-col items-center justify-center text-center space-y-3 py-6">
+                  <AlertCircle className="w-7 h-7 text-destructive" />
+                  <div className="space-y-1 max-w-sm">
+                    <p className="text-sm font-semibold text-foreground">
+                      Could not complete translation
+                    </p>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      {error}
+                    </p>
                   </div>
                 </div>
               ) : englishText ? (
-                <div className="w-full animate-fade-in">
-                  <p className="text-lg leading-relaxed text-foreground whitespace-pre-wrap">
-                    {englishText}
-                  </p>
-                </div>
+                <p className="text-base sm:text-lg leading-relaxed text-foreground whitespace-pre-wrap">
+                  {englishText}
+                </p>
               ) : (
-                <div className="flex flex-col items-center justify-center text-center space-y-3 opacity-40">
-                  <ArrowRight className="w-8 h-8 text-muted-foreground" />
+                <div className="flex-1 flex items-center justify-center text-center">
                   <p className="text-sm text-muted-foreground">
-                    Translation will appear here
+                    Your English translation will appear here.
                   </p>
                 </div>
               )}
             </div>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }
