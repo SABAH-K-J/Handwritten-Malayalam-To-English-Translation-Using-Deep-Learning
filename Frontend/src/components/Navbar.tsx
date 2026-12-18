@@ -1,133 +1,35 @@
-import { Link, useLocation } from "react-router-dom";
-import { Moon, Sun, Menu, X, Camera } from "lucide-react";
-import { Button } from "./ui/button";
+import { Link, NavLink, useLocation } from "react-router-dom";
+import { CircleHelp, Languages, Moon, ScanLine, Sun } from "lucide-react";
 import { useTheme } from "./ThemeProvider";
-import { useState } from "react";
 
 export function Navbar() {
   const { theme, setTheme } = useTheme();
-  const location = useLocation();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-
-  const toggleTheme = () => {
-    setTheme(theme === "dark" ? "light" : "dark");
-  };
-
-  const navLinks = [
-    { to: "/", label: "Overview" },
-    { to: "/scanner", label: "Scanner" },
-    { to: "/translation", label: "Translator" },
-    { to: "/learn-more", label: "How it Works" },
-  ];
-
-  const isActive = (path: string) => location.pathname === path;
-
+  const { pathname } = useLocation();
+  const dark = theme === "dark";
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 h-14 bg-background/95 backdrop-blur-sm border-b border-border">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-full">
-        <div className="flex items-center justify-between h-full">
-          {/* Brand */}
-          <Link
-            to="/"
-            className="flex items-center gap-2.5 text-foreground hover:opacity-85 transition-opacity"
-          >
-            <img
-              src="/1000161394.png"
-              alt="Lipi Malayalam OCR"
-              className="w-7 h-7 rounded-md object-contain border border-border bg-card"
-            />
-            <span className="font-semibold text-base tracking-tight flex items-baseline gap-1.5">
-              <span className="font-malayalam font-bold text-primary">മലയാളം</span>
-              <span>OCR</span>
-            </span>
+    <header className="fixed inset-x-0 top-0 z-40 border-b bg-card">
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center px-3 sm:px-8 lg:px-12">
+        <Link to="/" className="flex items-center gap-1.5 lipi-brand">
+          <img src="/lipi.svg" alt="" width="33" height="33" />
+          Lipi
+        </Link>
+        <nav aria-label="Tools" className="ml-auto flex h-full gap-3 text-[13px] font-semibold sm:absolute sm:left-1/2 sm:-translate-x-1/2 sm:gap-1 sm:text-sm">
+          <NavLink to="/scanner" className={`tool-link ${pathname === "/" ? "active" : ""}`}>
+            <ScanLine />Scanner
+          </NavLink>
+          <NavLink to="/translation" className="tool-link"><Languages />Translator</NavLink>
+        </nav>
+        <div className="ml-auto flex items-center gap-1 text-muted-foreground sm:gap-5">
+          <Link to="/learn-more" aria-label="How it works" className="flex items-center gap-2 text-sm font-medium hover:text-foreground">
+            <CircleHelp size={18} /><span className="hidden sm:inline">How it works</span>
           </Link>
-
-          {/* Desktop Nav */}
-          <nav className="hidden md:flex items-center gap-1" aria-label="Primary">
-            {navLinks.map((link) => {
-              const active = isActive(link.to);
-              return (
-                <Link
-                  key={link.to}
-                  to={link.to}
-                  className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
-                    active
-                      ? "bg-secondary text-foreground"
-                      : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              );
-            })}
-          </nav>
-
-          {/* Actions */}
-          <div className="flex items-center gap-2">
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={toggleTheme}
-              aria-label="Toggle color theme"
-              className="h-8 w-8 text-muted-foreground hover:text-foreground"
-            >
-              {theme === "dark" ? (
-                <Sun className="w-4 h-4" />
-              ) : (
-                <Moon className="w-4 h-4" />
-              )}
-            </Button>
-
-            <Button asChild size="sm" className="hidden sm:inline-flex h-8 px-3 text-xs font-medium gap-1.5">
-              <Link to="/scanner">
-                <Camera className="w-3.5 h-3.5" />
-                Scan Document
-              </Link>
-            </Button>
-
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Toggle menu"
-              className="md:hidden h-8 w-8 text-muted-foreground hover:text-foreground"
-              onClick={() => setMobileMenuOpen((prev) => !prev)}
-            >
-              {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-            </Button>
-          </div>
+          <button aria-label={dark ? "Use light mode" : "Use dark mode"}
+            onClick={() => setTheme(dark ? "light" : "dark")}
+            className="rounded-full p-2 hover:bg-secondary hover:text-foreground sm:border">
+            {dark ? <Sun size={17} /> : <Moon size={17} />}
+          </button>
         </div>
       </div>
-
-      {/* Mobile Nav */}
-      {mobileMenuOpen && (
-        <div className="md:hidden bg-background border-b border-border px-4 py-3 space-y-2">
-          <nav className="flex flex-col gap-1" aria-label="Mobile">
-            {navLinks.map((link) => {
-              const active = isActive(link.to);
-              return (
-                <Link
-                  key={link.to}
-                  to={link.to}
-                  onClick={() => setMobileMenuOpen(false)}
-                  className={`px-3 py-2 rounded-md text-sm font-medium transition-colors ${
-                    active
-                      ? "bg-secondary text-foreground"
-                      : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
-                  }`}
-                >
-                  {link.label}
-                </Link>
-              );
-            })}
-          </nav>
-          <Button asChild size="sm" className="w-full h-9 text-xs font-medium gap-1.5">
-            <Link to="/scanner" onClick={() => setMobileMenuOpen(false)}>
-              <Camera className="w-3.5 h-3.5" />
-              Scan Document
-            </Link>
-          </Button>
-        </div>
-      )}
     </header>
   );
 }

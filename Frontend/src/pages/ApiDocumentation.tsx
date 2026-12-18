@@ -53,7 +53,7 @@ const ENDPOINTS = [
 
 export default function ApiDocumentation() {
   return (
-    <div className="min-h-screen pt-14 bg-background text-foreground">
+    <div className="min-h-screen pt-16 bg-background text-foreground">
       <main className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-10 md:py-16 space-y-10">
         <div className="space-y-3 border-b border-border pb-8">
           <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-foreground">

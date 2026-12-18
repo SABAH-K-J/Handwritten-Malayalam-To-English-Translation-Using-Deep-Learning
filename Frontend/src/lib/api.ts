@@ -15,13 +15,14 @@ export interface TranslateResult {
   translation: string;
 }
 
-export async function detectCorners(file: File): Promise<number[][] | undefined> {
+export async function detectCorners(file: File, signal?: AbortSignal): Promise<number[][] | undefined> {
   try {
     const formData = new FormData();
     formData.append("file", file);
     const response = await fetch(`${BASE_URL}/detect-corners`, {
       method: "POST",
       body: formData,
+      signal,
     });
     if (!response.ok) return undefined;
     const data = await response.json();
@@ -43,7 +44,8 @@ async function parseJsonSafe(response: Response): Promise<Record<string, any> | 
 
 export async function predictOCR(
   fileBlob: Blob,
-  cropPoints?: number[][]
+  cropPoints?: number[][],
+  signal?: AbortSignal
 ): Promise<PredictResult> {
   const formData = new FormData();
   formData.append("file", fileBlob, "original_image.jpg");
@@ -54,6 +56,7 @@ export async function predictOCR(
   const response = await fetch(`${BASE_URL}/predict`, {
     method: "POST",
     body: formData,
+    signal,
   });
 
   const data = await parseJsonSafe(response);
@@ -79,7 +82,7 @@ export async function predictOCR(
   }
 
   return {
-    original_text: originalText || "No text found.",
+    original_text: originalText,
     corrected_text: correctedText,
     translated_text: translatedText,
     processed_image: data.processed_image,

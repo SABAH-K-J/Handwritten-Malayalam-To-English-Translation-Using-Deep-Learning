@@ -1,5 +1,3 @@
-import { GoogleGenAI } from "@google/genai";
-
 function getGeminiApiKey(): string {
   const envKey = import.meta.env.VITE_GEMINI_API_KEY;
   return typeof envKey === "string" ? envKey.trim() : "";
@@ -20,6 +18,7 @@ export async function translateWithGemini(malayalamText: string): Promise<string
     throw new Error("Translation service is temporarily unavailable. Please try again shortly.");
   }
 
+  const { GoogleGenAI } = await import("@google/genai");
   const ai = new GoogleGenAI({ apiKey });
 
   const response = await ai.models.generateContent({

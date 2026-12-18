@@ -1,138 +1,72 @@
-import { useEffect, useRef, useState } from "react";
-import Keyboard from "react-simple-keyboard";
-import "react-simple-keyboard/build/css/index.css";
+import { useId, useState } from "react";
+import { ChevronUp, Delete, Keyboard } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Keyboard as KeyboardIcon, ChevronUp } from "lucide-react";
 
 interface MalayalamKeyboardProps {
   onChange: (input: string) => void;
-  inputName?: string;
+  inputName: string;
   inputValue: string;
 }
 
+const letters = Array.from("അആഇഈഉഊഋഌഎഏഐഒഓഔകഖഗഘങചഛജഝഞടഠഡഢണതഥദധനപഫബഭമയരറലളഴവശഷസഹൺൻർൽൾൿ");
+const marks = Array.from("ാിീുൂൃൄെേൈൊോൌ്ൗംഃഽൠൡ");
+
 export function MalayalamKeyboard({ onChange, inputName, inputValue }: MalayalamKeyboardProps) {
-  const [layoutName, setLayoutName] = useState("default");
-  const [isVisible, setIsVisible] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [symbols, setSymbols] = useState(false);
+  const [focus, setFocus] = useState(0);
+  const id = useId();
+  const keys = symbols ? marks : letters;
 
-  const keyboard = useRef<any>(null);
-
-  useEffect(() => {
-    if (keyboard.current) {
-      keyboard.current.setInput(inputValue);
+  function insert(value: string) {
+    const field = document.getElementById(inputName) as HTMLTextAreaElement;
+    const end = field.selectionEnd;
+    let start = field.selectionStart;
+    if (!value && start === end && start) {
+      const previous = Array.from(inputValue.slice(0, start)).pop();
+      start -= previous.length;
     }
-  }, [inputValue]);
-
-  const onKeyPress = (button: string) => {
-    if (button === "{shift}" || button === "{default}") {
-      setLayoutName(layoutName === "default" ? "shift" : "default");
-    }
-  };
-
-  const malayalamLayout = {
-    default: [
-      "ൊ ോ ൌ ാ ി ീ ു ൂ ൃ െ േ ൈ",
-      "് അ ആ ഇ ഈ ഉ ഊ ഋ ഌ എ ഏ",
-      "ഐ ഒ ഓ ഔ ക ഖ ഗ ഘ ങ ച ഛ",
-      "ജ ഝ ഞ ട ഠ ഡ ഢ ണ ത ഥ ദ",
-      "ധ ന പ ഫ ബ ഭ മ യ ര റ",
-      "ല ള ഴ വ ശ ഷ സ ഹ ള ഴ റ",
-      "{shift} {space} {bksp}",
-    ],
-    shift: [
-      "ൃ ൄ ൌ ാ ി ീ ു ൂ ൃ െ േ ൈ",
-      "് അ ആ ഇ ഈ ഉ ഊ ഋ ൠ എ ഏ",
-      "ഐ ഒ ഓ ഔ ക ഖ ഗ ഘ ങ ച ഛ",
-      "ജ ഝ ഞ ട ഠ ഡ ഢ ണ ത ഥ ദ",
-      "ധ ന പ ഫ ബ ഭ മ യ ര റ",
-      "ല ള ഴ വ ശ ഷ സ ഹ ള ഴ റ",
-      "{default} {space} {bksp}",
-    ],
-  };
+    onChange(inputValue.slice(0, start) + value + inputValue.slice(end));
+    const caret = start + value.length;
+    requestAnimationFrame(() => field.setSelectionRange(caret, caret));
+  }
 
   return (
-    <div className="relative">
-      <style>{`
-        .hg-theme-default {
-          background-color: transparent !important;
-          padding: 4px;
-        }
-        .hg-button {
-          background-color: hsl(var(--card)) !important;
-          border: 1px solid hsl(var(--border)) !important;
-          border-bottom: 2px solid hsl(var(--border)) !important;
-          border-radius: 6px !important;
-          color: hsl(var(--foreground)) !important;
-          font-family: 'Noto Sans Malayalam', system-ui, sans-serif !important;
-          font-size: 1rem !important;
-          font-weight: 500 !important;
-          height: 38px !important;
-          box-shadow: none !important;
-          transition: background-color 120ms ease, transform 80ms ease;
-        }
-        .hg-button:hover {
-          background-color: hsl(var(--secondary)) !important;
-        }
-        .hg-button:active {
-          transform: translateY(1px);
-          background-color: hsl(var(--accent)) !important;
-        }
-        .hg-functionBtn {
-          background-color: hsl(var(--secondary)) !important;
-          color: hsl(var(--muted-foreground)) !important;
-          font-family: 'Plus Jakarta Sans', system-ui, sans-serif !important;
-          font-size: 0.78rem !important;
-        }
-        .hg-button span {
-          pointer-events: none;
-        }
-      `}</style>
-
+    <div>
       <div className="flex justify-end">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => setIsVisible((prev) => !prev)}
-          className="h-8 text-xs gap-1.5"
-        >
-          {isVisible ? (
-            <>
-              <ChevronUp className="w-3.5 h-3.5" />
-              Hide Malayalam Keyboard
-            </>
-          ) : (
-            <>
-              <KeyboardIcon className="w-3.5 h-3.5" />
-              Malayalam Keyboard
-            </>
-          )}
+        <Button type="button" variant="outline" className="min-h-11 text-[13px]"
+          aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>
+          {open ? <><ChevronUp />Hide keyboard</> : <><Keyboard />Malayalam keyboard</>}
         </Button>
       </div>
-
-      {isVisible && (
-        <div className="mt-3 border border-border rounded-lg p-2 bg-secondary/40">
-          <Keyboard
-            keyboardRef={(r) => {
-              keyboard.current = r;
-              if (r && inputValue) {
-                r.setInput(inputValue);
-              }
-            }}
-            layoutName={layoutName}
-            layout={malayalamLayout}
-            onChange={(input) => onChange(input)}
-            onKeyPress={onKeyPress}
-            inputName={inputName}
-            display={{
-              "{bksp}": "⌫",
-              "{space}": "Space",
-              "{shift}": "⇧ Shift",
-              "{default}": "⇩ Normal",
-            }}
-            theme="hg-theme-default"
-          />
+      <div id={id} hidden={!open} className="ml-keyboard mt-3 rounded-xl border bg-secondary/40 p-2">
+        <div className="flex flex-wrap gap-1 pb-2">
+          <Button className="min-h-11 flex-1 px-2 text-xs" variant="outline" onClick={() => { setFocus(0); setSymbols(!symbols); }}>
+            {symbols ? "Letters" : "Vowel signs"}
+          </Button>
+          <Button className="min-h-11 flex-1 px-2 text-xs" variant="outline" onClick={() => insert(" ")}>Space</Button>
+          <Button className="min-h-11 px-3" variant="outline" aria-label="Backspace" onClick={() => insert("")}><Delete /></Button>
         </div>
-      )}
+        <div className="grid max-h-[min(42dvh,22rem)] grid-cols-[repeat(auto-fit,minmax(44px,1fr))] gap-1 overflow-y-auto p-1"
+          role="toolbar" aria-label="Malayalam characters, use arrow keys to move">
+          {keys.map((key, index) => (
+            <button key={key} type="button" lang="ml" className="min-h-11 rounded-lg border bg-card font-malayalam text-base hover:bg-accent"
+              tabIndex={focus === index ? 0 : -1} onFocus={() => setFocus(index)}
+              onClick={() => insert(key)}
+              onKeyDown={event => {
+                const parent = event.currentTarget.parentElement;
+                const cols = getComputedStyle(parent).gridTemplateColumns.split(" ").length;
+                const offsets = { ArrowRight: 1, ArrowLeft: -1, ArrowUp: -cols, ArrowDown: cols };
+                if (!(event.key in offsets)) return;
+                event.preventDefault();
+                const next = (index + offsets[event.key as keyof typeof offsets] + keys.length) % keys.length;
+                (parent.children[next] as HTMLButtonElement).focus();
+              }}>
+              {symbols && /\p{Mark}/u.test(key) ? "◌" + key : key}
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

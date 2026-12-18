@@ -103,26 +103,27 @@ export default function Translation() {
   };
 
   return (
-    <div className="min-h-screen pt-14 bg-background text-foreground">
+    <div className="min-h-screen pt-16 bg-background text-foreground">
       <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="space-y-1">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-              Malayalam to English Translator
+              Text translator
             </h1>
             <p className="text-sm text-muted-foreground">
-              Type or paste Malayalam text, or use the on-screen Malayalam keyboard.
+              Translate Malayalam to English using pasted text or the Malayalam keyboard.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs text-muted-foreground mr-1">Try sample:</span>
+            <span className="text-xs text-muted-foreground mr-1">Try a sample</span>
             {QUICK_SAMPLES.map((sample) => (
               <button
                 key={sample.label}
                 type="button"
                 onClick={() => {
                   setMalayalamText(sample.text);
+                  setEnglishText("");
                   setError(null);
                 }}
                 className="px-2.5 py-1 rounded-md border border-border bg-card hover:bg-secondary text-xs font-medium text-foreground transition-colors"
@@ -166,12 +167,12 @@ export default function Translation() {
             </div>
 
             <div className="p-4 flex-1 flex flex-col gap-4">
-              <textarea
+              <textarea id="malayalamTranslationInput" aria-label="Malayalam text" lang="ml"
                 value={malayalamText}
                 onChange={(e) => setMalayalamText(e.target.value)}
                 placeholder="നിങ്ങളുടെ മലയാളം വാചകം ഇവിടെ നൽകുക..."
                 rows={7}
-                className="w-full flex-1 bg-transparent border-0 resize-none focus:outline-none font-malayalam text-lg leading-[1.8] text-foreground placeholder:text-muted-foreground/50"
+                className="w-full flex-1 bg-transparent border-0 resize-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md font-malayalam text-lg leading-[1.8] text-foreground placeholder:text-muted-foreground/50"
               />
 
               <div className="pt-3 border-t border-border">

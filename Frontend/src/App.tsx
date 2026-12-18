@@ -9,8 +9,7 @@ import { Loader } from "@/components/Loader";
 import { Suspense, lazy } from "react";
 
 // Lazy Load Pages for Performance
-const Index = lazy(() => import("./pages/Index"));
-const Scanner = lazy(() => import("./pages/Scanner"));
+const Scanner = lazy(() => import("./pages/Index"));
 const Translation = lazy(() => import("./pages/Translation"));
 const LearnMore = lazy(() => import("./pages/LearnMore"));
 const ApiDocumentation = lazy(() => import("./pages/ApiDocumentation"));
@@ -34,7 +33,7 @@ const App = () => (
           <Navbar />
           <Suspense fallback={<PageLoader />}>
             <Routes>
-              <Route path="/" element={<Index />} />
+              <Route path="/" element={<Scanner />} />
               <Route path="/scanner" element={<Scanner />} />
               <Route path="/translation" element={<Translation />} />
               <Route path="/learn-more" element={<LearnMore />} />
